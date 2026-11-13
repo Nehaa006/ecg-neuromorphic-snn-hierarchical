@@ -1,0 +1,46 @@
+# Python bytecode and test/tool caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+htmlcov/
+coverage.xml
+
+# Virtual environments and local Python metadata
+.venv/
+venv/
+env/
+ENV/
+.kilo/
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Local credentials and environment configuration
+.env
+.env.*
+!.env.example
+
+# Large source datasets and generated tensors
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*.pt
+!data/processed/.gitkeep
+
+# Model checkpoints and generated training state
+outputs/checkpoints/
+outputs/*.pt
+
+# Notebook checkpoints
+.ipynb_checkpoints/
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini

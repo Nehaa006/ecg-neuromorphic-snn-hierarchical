@@ -1,0 +1,8 @@
+{
+  "stage1_threshold": 0.54,
+  "stage2_conf_threshold": 0.0,
+  "stage2_class_margins": {"S": 0.62, "V": 0.62, "F": 0.48},
+  "ds1_validation_macro_f1": 0.391232606863979,
+  "selection": "Balanced Stage 2 selected on DS1 validation; class-specific margins and Stage 1 threshold calibrated on DS1 validation, with N recall constrained to at least 0.90",
+  "used_ds2_for_selection": false
+}
