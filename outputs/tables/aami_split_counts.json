@@ -1,0 +1,102 @@
+{
+  "metadata": {
+    "standard": "ANSI/AAMI EC57 non-paced 44-record benchmark",
+    "reference": "de Chazal et al. (2004)",
+    "split_type": "record-disjoint DS1/DS2; validation carved from DS1",
+    "excluded_paced_records": [
+      102,
+      104,
+      107,
+      217
+    ],
+    "shared_subject_caveat": "MIT-BIH records 201 and 202 originate from the same subject; results must not be called fully patient-independent.",
+    "validation_records": [
+      124,
+      201,
+      208,
+      223
+    ]
+  },
+  "splits": [
+    {
+      "split": "train",
+      "records": [
+        101,
+        106,
+        108,
+        109,
+        112,
+        114,
+        115,
+        116,
+        118,
+        119,
+        122,
+        203,
+        205,
+        207,
+        209,
+        215,
+        220,
+        230
+      ],
+      "record_count": 18,
+      "patient_count": 18,
+      "beats": 41816,
+      "N": 39009,
+      "S": 710,
+      "V": 2076,
+      "F": 21
+    },
+    {
+      "split": "val",
+      "records": [
+        124,
+        201,
+        208,
+        223
+      ],
+      "record_count": 4,
+      "patient_count": 4,
+      "beats": 9127,
+      "N": 6791,
+      "S": 234,
+      "V": 1709,
+      "F": 393
+    },
+    {
+      "split": "test",
+      "records": [
+        100,
+        103,
+        105,
+        111,
+        113,
+        117,
+        121,
+        123,
+        200,
+        202,
+        210,
+        212,
+        213,
+        214,
+        219,
+        221,
+        222,
+        228,
+        231,
+        232,
+        233,
+        234
+      ],
+      "record_count": 22,
+      "patient_count": 22,
+      "beats": 49631,
+      "N": 44192,
+      "S": 1835,
+      "V": 3216,
+      "F": 388
+    }
+  ]
+}

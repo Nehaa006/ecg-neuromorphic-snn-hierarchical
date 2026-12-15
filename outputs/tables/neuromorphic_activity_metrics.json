@@ -1,0 +1,14 @@
+{
+  "stage1": {
+    "recurrent_firing_rate_percent": 12.554925436288425,
+    "hidden_firing_rate_percent": 0.6255019732915824
+  },
+  "stage2": {
+    "recurrent_firing_rate_percent": 27.539125237971135,
+    "hidden_firing_rate_percent": 7.954598657072406
+  },
+  "stage1_early_exit_rate_percent": 90.76383711793032,
+  "average_sops_per_beat": 74952.90058067531,
+  "equivalent_ann_macs_per_beat": 91805,
+  "sop_reduction_percent": 18.356615631488783
+}

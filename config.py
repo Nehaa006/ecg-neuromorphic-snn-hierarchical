@@ -1,0 +1,48 @@
+# Reproducible ANSI/AAMI EC57 non-paced benchmark configuration.
+EXCLUDED_PACED_RECORDS = [102, 104, 107, 217]
+DS1_RECORDS = [101, 106, 108, 109, 112, 114, 115, 116, 118, 119, 122, 124,
+               201, 203, 205, 207, 208, 209, 215, 220, 223, 230]
+DS2_RECORDS = [100, 103, 105, 111, 113, 117, 121, 123, 200, 202, 210, 212,
+               213, 214, 219, 221, 222, 228, 231, 232, 233, 234]
+# Chosen from DS1 after inspecting per-record class counts. These records
+# provide useful S/F validation support while preserving 18 DS1 training records.
+VAL_RECORDS = [124, 201, 208, 223]
+TRAIN_RECORDS = [r for r in DS1_RECORDS if r not in VAL_RECORDS]
+INPUT_DIM = 200
+NUM_CLASSES = 4
+STAGE1_NUM_CLASSES = 2
+STAGE2_NUM_CLASSES = 3
+BATCH_SIZE = 64
+LEARNING_RATE = 1e-3
+WEIGHT_DECAY = 1e-4
+FOCAL_GAMMA = 1.5
+STAGE2_FOCAL_GAMMA = 2.0
+# Negative tau offsets the negative log-prior of rare classes while retaining
+# the explicit logits + tau*log(class_priors) formulation.
+LOGIT_ADJUSTMENT_TAU = 1.0
+WEIGHT_CLIP_MIN = 0.2
+WEIGHT_CLIP_MAX = 8.0
+EPOCHS_STAGE1 = 20
+EPOCHS_STAGE2 = 25
+TIME_STEPS = 10
+DELTA_V = 0.1
+STAGE1_HIDDEN = [32, 32, 16]
+STAGE2_HIDDEN = [48, 48, 24]
+LIF_BETA = 0.25
+LIF_THRESHOLD = 1.0
+NEURONS_IN_PROJ, NEURONS_RECURRENT, NEURONS_HIDDEN = STAGE1_HIDDEN
+MODEL_DROPOUT = 0.4
+TARGET_FIRING_RATE = 0.05
+LAMBDA_SPARSITY = 0.01
+LAMBDA_WEIGHT_DECAY = 1e-6
+STAGE2_MIXUP_ALPHA = 0.2
+OOF_EPOCHS = 4
+FINAL_FULL_EPOCHS_STAGE1 = 12
+FINAL_FULL_EPOCHS_STAGE2 = 16
+SEED = 42
+EARLY_STOPPING_PATIENCE = 3
+CHECKPOINT_DIR = "outputs/checkpoints"
+DATA_DIR = "data/processed"
+DATA_RAW_DIR = "data/raw"
+DATA_PROCESSED_DIR = DATA_DIR
+OUTPUT_DIR = "outputs"

@@ -1,0 +1,189 @@
+{
+  "stage1_threshold": 0.65,
+  "stage2_conf_threshold": 0.0,
+  "stage2_class_margins": {
+    "S": 0.1,
+    "V": 0.5,
+    "F": 0.31
+  },
+  "ds1_oof_macro_f1": 0.3058926809796901,
+  "selection": "5-fold GroupKFold OOF DS1 calibration; N recall >= 0.90, S recall >= 0.30; F unconstrained",
+  "recall_constraints_met": true,
+  "used_ds2_for_selection": false,
+  "folds": [
+    {
+      "fold": 1,
+      "train_records": [
+        101,
+        106,
+        108,
+        109,
+        112,
+        114,
+        115,
+        118,
+        122,
+        124,
+        201,
+        203,
+        205,
+        208,
+        209,
+        220,
+        223,
+        230
+      ],
+      "validation_records": [
+        116,
+        119,
+        207,
+        215
+      ],
+      "predictions_cached": true
+    },
+    {
+      "fold": 2,
+      "train_records": [
+        106,
+        108,
+        109,
+        112,
+        114,
+        115,
+        116,
+        118,
+        119,
+        124,
+        201,
+        203,
+        205,
+        207,
+        208,
+        215,
+        220,
+        223
+      ],
+      "validation_records": [
+        101,
+        122,
+        209,
+        230
+      ],
+      "predictions_cached": true
+    },
+    {
+      "fold": 3,
+      "train_records": [
+        101,
+        108,
+        112,
+        114,
+        115,
+        116,
+        118,
+        119,
+        122,
+        124,
+        205,
+        207,
+        208,
+        209,
+        215,
+        220,
+        223,
+        230
+      ],
+      "validation_records": [
+        106,
+        109,
+        201,
+        203
+      ],
+      "predictions_cached": true
+    },
+    {
+      "fold": 4,
+      "train_records": [
+        101,
+        106,
+        108,
+        109,
+        114,
+        116,
+        118,
+        119,
+        122,
+        201,
+        203,
+        205,
+        207,
+        209,
+        215,
+        223,
+        230
+      ],
+      "validation_records": [
+        112,
+        115,
+        124,
+        208,
+        220
+      ],
+      "predictions_cached": true
+    },
+    {
+      "fold": 5,
+      "train_records": [
+        101,
+        106,
+        109,
+        112,
+        115,
+        116,
+        119,
+        122,
+        124,
+        201,
+        203,
+        207,
+        208,
+        209,
+        215,
+        220,
+        230
+      ],
+      "validation_records": [
+        108,
+        114,
+        118,
+        205,
+        223
+      ],
+      "predictions_cached": true
+    }
+  ],
+  "calibration_records": [
+    101,
+    106,
+    108,
+    109,
+    112,
+    114,
+    115,
+    116,
+    118,
+    119,
+    122,
+    124,
+    201,
+    203,
+    205,
+    207,
+    208,
+    209,
+    215,
+    220,
+    223,
+    230
+  ]
+}
