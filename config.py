@@ -1,13 +1,13 @@
 # Reproducible ANSI/AAMI EC57 non-paced benchmark configuration.
 EXCLUDED_PACED_RECORDS = [102, 104, 107, 217]
 DS1_RECORDS = [101, 106, 108, 109, 112, 114, 115, 116, 118, 119, 122, 124,
-               201, 203, 205, 207, 208, 209, 215, 220, 223, 230]
-DS2_RECORDS = [100, 103, 105, 111, 113, 117, 121, 123, 200, 202, 210, 212,
+               201, 202, 203, 205, 207, 208, 209, 215, 220, 223, 230]
+DS2_RECORDS = [100, 103, 105, 111, 113, 117, 121, 123, 200, 210, 212,
                213, 214, 219, 221, 222, 228, 231, 232, 233, 234]
 # Chosen from DS1 after inspecting per-record class counts. These records
 # provide broad N/S/V validation support while leaving the high-F record 208
 # in training, where it contributes to minority-class learning.
-VAL_RECORDS = [106, 118, 201, 223]
+VAL_RECORDS = [106, 118, 201, 202, 223]
 TRAIN_RECORDS = [r for r in DS1_RECORDS if r not in VAL_RECORDS]
 INPUT_DIM = 200
 NUM_CLASSES = 4

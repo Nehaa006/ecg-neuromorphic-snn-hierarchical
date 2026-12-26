@@ -10,6 +10,7 @@ ROOT=os.path.abspath(os.path.join(os.path.dirname(__file__),"..")); os.chdir(ROO
 import config
 from scripts.preprocess_data import features_for_record, AAMI
 from scripts.evaluate_and_plot import load_model
+from src.decision import decide
 from scripts.split_dataset import DS1, DS2
 
 DEVICE=torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -46,13 +47,9 @@ def record_result(record_id):
             if route.any():
                 o2=S2(xb[route]); o2=o2[0] if isinstance(o2,tuple) else o2
                 p2=F.softmax(o2,dim=1); bp[route,1:]=p1[route,1:2]*p2
-                if MARGINS:
-                    tau=torch.tensor([MARGINS[k] for k in ("S","V","F")],device=DEVICE,dtype=p2.dtype)
-                    conf,cls=(p2/tau).max(1); ok=conf>=1.0
-                else:
-                    conf,cls=p2.max(1); ok=conf>=TH2
+                routed_p1=p1[route]
                 idx=torch.where(route)[0]
-                pred[idx[ok]]=cls[ok]+1
+                pred[idx]=decide(routed_p1,p2,TH)
             predictions.extend(pred.cpu().tolist()); final_probs.extend(bp.cpu().tolist())
     result={"signal":signal,"fs":float(fs),"samples":samples,"truth":truth,
             "predictions":predictions,"probabilities":final_probs,"duration":len(signal)/float(fs)}

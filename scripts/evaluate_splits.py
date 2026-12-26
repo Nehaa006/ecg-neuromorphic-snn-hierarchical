@@ -9,23 +9,21 @@ from sklearn.metrics import classification_report,confusion_matrix,accuracy_scor
 
 ROOT=os.path.abspath(os.path.join(os.path.dirname(__file__),".."));sys.path.insert(0,ROOT)
 import config
-from scripts.evaluate_and_plot import load_model,NAMES
+from scripts.evaluate_and_plot import load_model,NAMES,DEVICE
+from src.decision import decide
 from scripts.split_dataset import VAL_RECORDS,DS1,DS2
 
 def predict(X,s1,s2,t1,t2,margins=None):
     pred=np.zeros(len(X),dtype=np.int64)
     with torch.no_grad():
         for start in range(0,len(X),256):
-            xb=X[start:start+256]
+            xb=X[start:start+256].to(DEVICE)
             a=s1(xb);a=a[0] if isinstance(a,tuple) else a;p1=F.softmax(a,1);route=p1[:,1]>=t1
             if route.any():
                 b=s2(xb[route]);b=b[0] if isinstance(b,tuple) else b;p2=F.softmax(b,1)
-                if margins:
-                    tau=torch.tensor([margins[k] for k in ("S","V","F")],dtype=p2.dtype)
-                    conf,cls=(p2+tau).max(1);ok=conf>=t2
-                else:
-                    conf,cls=p2.max(1);ok=conf>=t2
-                idx=torch.where(route)[0][ok];pred[start+idx.numpy()]=cls[ok].numpy()+1
+                th={"stage1_threshold":t1,"stage2_conf_threshold":t2,
+                    "stage2_class_margins":margins or {}}
+                idx=torch.where(route)[0];pred[start+idx.cpu().numpy()]=decide(p1[route],p2,th).cpu().numpy()
     return pred
 
 def pack(y,pred):

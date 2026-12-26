@@ -1,203 +1,31 @@
 {
-  "stage1_threshold": 0.75,
+  "stage1_threshold": 0.5,
   "stage2_conf_threshold": 1.0,
   "stage2_class_margins": {
-    "S": 0.3,
-    "V": 0.3,
-    "F": -0.35
-  },
-  "ds1_oof_macro_f1": 0.3583204356200466,
-  "selection": "5-fold GroupKFold OOF DS1 calibration; selected Tier 3; objective weights V/S/F=0.45/0.45/0.1; fallback minimizes clinical recall-floor deficit after N floor",
-  "recall_constraints_met": false,
-  "fallback_used": true,
-  "selected_tier": 3,
-  "selected_recalls": {
-    "N": 0.9679475982532751,
-    "S": 0.0031779661016949155,
-    "V": 0.45336856010568033,
+    "S": 0.4,
+    "V": 0.4,
     "F": 0.0
   },
-  "selected_f1": {
-    "N": 0.9503413828954843,
-    "S": 0.006141248720573183,
-    "V": 0.4767991108641289,
-    "F": 0.0
-  },
-  "used_ds2_for_selection": false,
-  "folds": [
-    {
-      "fold": 1,
-      "train_records": [
-        101,
-        106,
-        108,
-        109,
-        112,
-        114,
-        115,
-        118,
-        122,
-        124,
-        201,
-        203,
-        205,
-        208,
-        209,
-        220,
-        223,
-        230
-      ],
-      "validation_records": [
-        116,
-        119,
-        207,
-        215
-      ],
-      "predictions_cached": true
-    },
-    {
-      "fold": 2,
-      "train_records": [
-        106,
-        108,
-        109,
-        112,
-        114,
-        115,
-        116,
-        118,
-        119,
-        124,
-        201,
-        203,
-        205,
-        207,
-        208,
-        215,
-        220,
-        223
-      ],
-      "validation_records": [
-        101,
-        122,
-        209,
-        230
-      ],
-      "predictions_cached": true
-    },
-    {
-      "fold": 3,
-      "train_records": [
-        101,
-        108,
-        112,
-        114,
-        115,
-        116,
-        118,
-        119,
-        122,
-        124,
-        205,
-        207,
-        208,
-        209,
-        215,
-        220,
-        223,
-        230
-      ],
-      "validation_records": [
-        106,
-        109,
-        201,
-        203
-      ],
-      "predictions_cached": true
-    },
-    {
-      "fold": 4,
-      "train_records": [
-        101,
-        106,
-        108,
-        109,
-        114,
-        116,
-        118,
-        119,
-        122,
-        201,
-        203,
-        205,
-        207,
-        209,
-        215,
-        223,
-        230
-      ],
-      "validation_records": [
-        112,
-        115,
-        124,
-        208,
-        220
-      ],
-      "predictions_cached": true
-    },
-    {
-      "fold": 5,
-      "train_records": [
-        101,
-        106,
-        109,
-        112,
-        115,
-        116,
-        119,
-        122,
-        124,
-        201,
-        203,
-        207,
-        208,
-        209,
-        215,
-        220,
-        230
-      ],
-      "validation_records": [
-        108,
-        114,
-        118,
-        205,
-        223
-      ],
-      "predictions_cached": true
-    }
-  ],
-  "calibration_records": [
-    101,
+  "selection": "Fixed grid on DS1 validation using the final trained checkpoints",
+  "validation_records": [
     106,
-    108,
-    109,
-    112,
-    114,
-    115,
-    116,
     118,
-    119,
-    122,
-    124,
     201,
-    203,
-    205,
-    207,
-    208,
-    209,
-    215,
-    220,
-    223,
-    230
-  ]
+    202,
+    223
+  ],
+  "used_ds2_for_selection": false,
+  "validation_macro_f1": 0.4112381934933844,
+  "validation_class_f1": {
+    "N": 0.958058312977496,
+    "S": 0.005649717514124294,
+    "V": 0.6812447434819175,
+    "F": 0.0
+  },
+  "validation_recall": {
+    "N": 0.980531914893617,
+    "S": 0.002840909090909091,
+    "V": 0.6606851549755302,
+    "F": 0.0
+  }
 }

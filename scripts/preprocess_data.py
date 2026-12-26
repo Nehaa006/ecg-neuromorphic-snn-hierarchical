@@ -83,7 +83,7 @@ def features_for_record(record_id, return_samples=False):
 def main():
     os.makedirs(config.DATA_DIR, exist_ok=True)
     required = [*config.DS1_RECORDS, *config.DS2_RECORDS]
-    assert len(config.DS1_RECORDS) == 22 and len(config.DS2_RECORDS) == 22
+    assert len(config.DS1_RECORDS) == 23 and len(config.DS2_RECORDS) == 21
     assert not set(config.DS1_RECORDS) & set(config.DS2_RECORDS)
     assert not set(required) & set(config.EXCLUDED_PACED_RECORDS)
     missing = [rid for rid in required

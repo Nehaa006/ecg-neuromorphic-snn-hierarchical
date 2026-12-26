@@ -19,8 +19,9 @@ TRAIN_RECORDS = tuple(config.TRAIN_RECORDS)
 
 
 def _assert_partition(ids):
-    assert len(DS1) == 22 and len(DS2) == 22
-    assert len(TRAIN_RECORDS) == 18 and len(VAL_RECORDS) == 4
+    assert len(DS1) == 23 and len(DS2) == 21
+    assert len(TRAIN_RECORDS) == 18 and len(VAL_RECORDS) == 5
+    assert any({201, 202} <= set(pool) for pool in (TRAIN_RECORDS, VAL_RECORDS, DS2))
     assert set(TRAIN_RECORDS) | set(VAL_RECORDS) == set(DS1)
     assert not set(TRAIN_RECORDS) & set(VAL_RECORDS)
     assert not set(DS1) & set(DS2)
@@ -78,15 +79,15 @@ def main():
         split_ids = sorted(set(ids[idx].tolist()))
         counts = torch.bincount(y[idx], minlength=config.NUM_CLASSES).tolist()
         summary.append({"split": split, "records": split_ids, "record_count": len(split_ids),
-                        "patient_count": len(split_ids), "beats": int(len(idx)),
+                        "patient_count": len(split_ids) - int({201, 202} <= set(split_ids)), "beats": int(len(idx)),
                         "N": counts[0], "S": counts[1], "V": counts[2], "F": counts[3]})
     payload = {
         "metadata": {
             "standard": "ANSI/AAMI EC57 non-paced 44-record benchmark",
             "reference": "de Chazal et al. (2004)",
-            "split_type": "record-disjoint DS1/DS2; validation carved from DS1",
+            "split_type": "patient-disjoint adjusted DS1/DS2; validation carved from DS1",
             "excluded_paced_records": list(config.EXCLUDED_PACED_RECORDS),
-            "shared_subject_caveat": "MIT-BIH records 201 and 202 originate from the same subject; results must not be called fully patient-independent.",
+            "shared_subject_caveat": "MIT-BIH records 201 and 202 originate from the same subject and are grouped in validation.",
             "validation_records": list(VAL_RECORDS),
         },
         "splits": summary,

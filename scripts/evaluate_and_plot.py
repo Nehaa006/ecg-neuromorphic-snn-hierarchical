@@ -1,5 +1,6 @@
 """Evaluate the canonical pipeline on DS2 and export publication metrics."""
 import json
+import csv
 import os
 import random
 import sys
@@ -17,6 +18,7 @@ sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 import config
 from src.models.rmlp_snn import RecurrentLIFSNN
+from src.decision import decide
 
 plt.rcParams.update({
     "figure.dpi": 300, "savefig.dpi": 300, "axes.labelsize": 12,
@@ -65,19 +67,15 @@ def _predict(X, s1, s2, thresholds, collect_activity=False):
             xb = X[start:start + 256].to(DEVICE)
             o1, r1, a1 = s1(xb, return_activity=True)
             p1 = F.softmax(o1, 1); route = p1[:, 1] >= t1
-            batch_probs = torch.zeros((len(xb), 4), device=DEVICE); batch_probs[:, 0] = p1[:, 0]
-            batch_probs[route, 0] = 0.0
+            o2, _, a2 = s2(xb, return_activity=True)
+            p2 = F.softmax(o2, 1)
+            batch_probs = torch.cat((p1[:, :1], p1[:, 1:2] * p2), dim=1)
+            pred[start:start + len(xb)] = decide(p1, p2, thresholds).cpu().numpy()
             activity["stage1_recurrent"].append(float(a1["recurrent"].mean().cpu()))
             activity["stage1_hidden"].append(float(a1["hidden"].mean().cpu()))
             activity["input_active"].append(float((xb.abs() > 1e-8).float().mean().cpu()))
             if route.any():
                 activity["stage2_routed"] += int(route.sum())
-                o2, r2, a2 = s2(xb[route], return_activity=True)
-                p2 = F.softmax(o2, 1); batch_probs[route, 1:] = p1[route, 1:2] * p2
-                tau = torch.tensor([margins[k] for k in ("S", "V", "F")], device=DEVICE, dtype=p2.dtype)
-                conf, cls = (p2 + tau).max(1); accepted = conf >= float(thresholds["stage2_conf_threshold"])
-                idx = torch.where(route)[0][accepted]
-                pred[start + idx.cpu().numpy()] = cls[accepted].cpu().numpy() + 1
                 activity["stage2_recurrent"].append(float(a2["recurrent"].mean().cpu()))
                 activity["stage2_hidden"].append(float(a2["hidden"].mean().cpu()))
             probs[start:start + len(xb)] = batch_probs.cpu().numpy()
@@ -213,6 +211,14 @@ def evaluate():
     plt.figure(figsize=(7, 6)); sns.heatmap(cm, annot=True, fmt="d", cmap="Blues", xticklabels=NAMES, yticklabels=NAMES); plt.xlabel("Predicted"); plt.ylabel("True"); plt.tight_layout(); plt.savefig(os.path.join(PLOTS, "confusion_matrix.png")); plt.close()
     row_totals = cm.sum(axis=1, keepdims=True)
     normalized_cm = np.divide(cm, row_totals, out=np.zeros_like(cm, dtype=float), where=row_totals > 0)
+    for filename, matrix, fmt in (("ds2_confusion_matrix_raw.csv", cm, "%d"),
+                                   ("ds2_confusion_matrix_normalized.csv", normalized_cm, "%.6f")):
+        np.savetxt(os.path.join(TABLES, filename), matrix, delimiter=",", fmt=fmt,
+                   header=",".join(NAMES), comments="")
+    with open(os.path.join(TABLES, "ds2_final_metrics.csv"), "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=("class", "precision", "recall", "f1", "support"))
+        writer.writeheader()
+        for name, values in pooled["classes"].items(): writer.writerow({"class": name, **values})
     plt.figure(figsize=(7, 6)); sns.heatmap(normalized_cm, annot=True, fmt=".3f", vmin=0, vmax=1, cmap="Blues", xticklabels=NAMES, yticklabels=NAMES); plt.xlabel("Predicted"); plt.ylabel("True"); plt.tight_layout(); plt.savefig(os.path.join(PLOTS, "confusion_matrix_normalized.png")); plt.close()
     yhot = np.eye(4)[y]
     plt.figure(figsize=(7, 6))
