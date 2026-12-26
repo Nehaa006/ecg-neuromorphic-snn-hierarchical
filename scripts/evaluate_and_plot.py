@@ -18,6 +18,12 @@ os.chdir(ROOT)
 import config
 from src.models.rmlp_snn import RecurrentLIFSNN
 
+plt.rcParams.update({
+    "figure.dpi": 300, "savefig.dpi": 300, "axes.labelsize": 12,
+    "axes.titlesize": 13, "xtick.labelsize": 11, "ytick.labelsize": 11,
+    "legend.fontsize": 10, "savefig.bbox": "tight",
+})
+
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 PLOTS = os.path.join("outputs", "plots")
 TABLES = os.path.join("outputs", "tables")
@@ -69,7 +75,7 @@ def _predict(X, s1, s2, thresholds, collect_activity=False):
                 o2, r2, a2 = s2(xb[route], return_activity=True)
                 p2 = F.softmax(o2, 1); batch_probs[route, 1:] = p1[route, 1:2] * p2
                 tau = torch.tensor([margins[k] for k in ("S", "V", "F")], device=DEVICE, dtype=p2.dtype)
-                conf, cls = (p2 / tau).max(1); accepted = conf >= 1.0
+                conf, cls = (p2 + tau).max(1); accepted = conf >= float(thresholds["stage2_conf_threshold"])
                 idx = torch.where(route)[0][accepted]
                 pred[start + idx.cpu().numpy()] = cls[accepted].cpu().numpy() + 1
                 activity["stage2_recurrent"].append(float(a2["recurrent"].mean().cpu()))
@@ -84,12 +90,17 @@ def _predict(X, s1, s2, thresholds, collect_activity=False):
     return pred, probs, activity
 
 
-def _pack(y, pred):
+def _pack(y, pred, present_only=False):
     r = classification_report(y, pred, labels=range(4), target_names=NAMES, output_dict=True, zero_division=0)
+    present = [int(label) for label in np.unique(y)]
+    macro_keys = [NAMES[label] for label in present] if present_only else ["macro avg"]
+    macro_precision = float(np.mean([r[name]["precision"] for name in macro_keys])) if present_only else float(r["macro avg"]["precision"])
+    macro_recall = float(np.mean([r[name]["recall"] for name in macro_keys])) if present_only else float(r["macro avg"]["recall"])
+    macro_f1 = float(np.mean([r[name]["f1-score"] for name in macro_keys])) if present_only else float(f1_score(y, pred, labels=range(4), average="macro", zero_division=0))
     return {"accuracy": float(accuracy_score(y, pred)),
-            "macro_f1": float(f1_score(y, pred, labels=range(4), average="macro", zero_division=0)),
-            "macro_precision": float(r["macro avg"]["precision"]),
-            "macro_sensitivity": float(r["macro avg"]["recall"]),
+            "macro_f1": macro_f1,
+            "macro_precision": macro_precision,
+            "macro_sensitivity": macro_recall,
             "classes": {n: {"precision": float(r[n]["precision"]), "recall": float(r[n]["recall"]),
                             "f1": float(r[n]["f1-score"]), "support": int(r[n]["support"])} for n in NAMES},
             "confusion": confusion_matrix(y, pred, labels=range(4)).tolist()}
@@ -100,19 +111,26 @@ def plot_training_curves():
     if not os.path.exists(path):
         return
     history = torch.load(path, map_location="cpu", weights_only=False)
-    stages = {k: v for k, v in history.items() if isinstance(v, dict) and "train_loss" in v}
-    if not stages:
-        return
+    stages = {k: history[k] for k in ("stage1", "stage2")
+              if isinstance(history.get(k), dict) and "train_loss" in history[k]}
+    if set(stages) != {"stage1", "stage2"}:
+        raise RuntimeError("training_history.pt must contain canonical stage1 and stage2 histories")
     fig, axes = plt.subplots(2, 1, figsize=(10, 8), constrained_layout=True)
     for name, values in stages.items():
+        if values.get("best_epoch") is None:
+            raise RuntimeError(f"training_history.pt has no best_epoch for {name}")
+        best_epoch = int(values["best_epoch"])
         x = np.arange(1, len(values["train_loss"]) + 1)
         axes[0].plot(x, values["train_loss"], label=f"{name} train")
         axes[0].plot(x, values["val_loss"], "--", label=f"{name} validation")
         if "val_macro_f1" in values:
             axes[1].plot(x, values["val_macro_f1"], label=f"{name} validation macro-F1")
+        for ax in axes:
+            ax.axvline(best_epoch, color="black", linestyle="--", alpha=0.7,
+                       label=f"{name} best epoch {best_epoch}")
     axes[0].set_title("Training and validation loss"); axes[1].set_title("Validation macro-F1")
     for ax in axes: ax.set_xlabel("Epoch"); ax.grid(alpha=0.3); ax.legend()
-    fig.savefig(os.path.join(PLOTS, "training_curves.png"), dpi=160); plt.close(fig)
+    fig.savefig(os.path.join(PLOTS, "training_curves.png")); plt.close(fig)
 
 
 def _activity_metrics(activity, s1, s2):
@@ -148,14 +166,19 @@ def evaluate():
     per_record = {}
     rows = []
     for record in sorted(np.unique(rid)):
-        m = rid == record; row = _pack(y[m], pred[m]); per_record[str(int(record))] = row
+        m = rid == record; row = _pack(y[m], pred[m], present_only=True); per_record[str(int(record))] = row
         rows.append({"macro_f1": row["macro_f1"], "macro_sensitivity": row["macro_sensitivity"],
                      "macro_precision": row["macro_precision"],
-                     **{f"{n}_f1": row["classes"][n]["f1"] for n in NAMES}})
+                     **{f"{n}_f1": (row["classes"][n]["f1"] if row["classes"][n]["support"] > 0 else np.nan) for n in NAMES}})
     rows = {key: np.asarray([row[key] for row in rows]) for key in rows[0]}
+    def _nanmean(values):
+        return float(np.nanmean(values)) if np.isfinite(values).any() else None
+    def _nanstd(values):
+        valid = values[np.isfinite(values)]
+        return float(np.std(valid, ddof=1)) if len(valid) > 1 else 0.0 if len(valid) == 1 else None
     record_summary = {"records": per_record,
-                      "mean": {key: float(values.mean()) for key, values in rows.items()},
-                      "std": {key: float(values.std(ddof=1)) for key, values in rows.items()}}
+                      "mean": {key: _nanmean(values) for key, values in rows.items()},
+                      "std": {key: _nanstd(values) for key, values in rows.items()}}
     metrics = {"DS2_test": pooled, "per_record": record_summary, "thresholds": thresholds}
     with open(os.path.join(TABLES, "ds2_final_metrics.json"), "w", encoding="utf-8") as f: json.dump(metrics, f, indent=2)
     cm = np.asarray(pooled["confusion"], dtype=np.int64)
@@ -187,11 +210,29 @@ def evaluate():
         for k, v in (("Stage 1 early exit (\\%)", activity_out["stage1_early_exit_rate_percent"]), ("Average SOPs/beat", activity_out["average_sops_per_beat"]), ("Equivalent ANN MACs/beat", activity_out["equivalent_ann_macs_per_beat"]), ("SOP reduction (\\%)", activity_out["sop_reduction_percent"])):
             f.write(f"{k} & {v:.3f} \\\\\n")
         f.write("\\hline\\end{tabular}\n")
-    plt.figure(figsize=(7, 6)); sns.heatmap(cm, annot=True, fmt="d", cmap="Blues", xticklabels=NAMES, yticklabels=NAMES); plt.xlabel("Predicted"); plt.ylabel("True"); plt.tight_layout(); plt.savefig(os.path.join(PLOTS, "confusion_matrix.png"), dpi=160); plt.close()
+    plt.figure(figsize=(7, 6)); sns.heatmap(cm, annot=True, fmt="d", cmap="Blues", xticklabels=NAMES, yticklabels=NAMES); plt.xlabel("Predicted"); plt.ylabel("True"); plt.tight_layout(); plt.savefig(os.path.join(PLOTS, "confusion_matrix.png")); plt.close()
+    row_totals = cm.sum(axis=1, keepdims=True)
+    normalized_cm = np.divide(cm, row_totals, out=np.zeros_like(cm, dtype=float), where=row_totals > 0)
+    plt.figure(figsize=(7, 6)); sns.heatmap(normalized_cm, annot=True, fmt=".3f", vmin=0, vmax=1, cmap="Blues", xticklabels=NAMES, yticklabels=NAMES); plt.xlabel("Predicted"); plt.ylabel("True"); plt.tight_layout(); plt.savefig(os.path.join(PLOTS, "confusion_matrix_normalized.png")); plt.close()
     yhot = np.eye(4)[y]
+    plt.figure(figsize=(7, 6))
+    for i, name in enumerate(NAMES):
+        precision, recall, _ = precision_recall_curve(yhot[:, i], probs[:, i])
+        plt.plot(recall, precision, label=name)
+    plt.xlabel("Recall"); plt.ylabel("Precision"); plt.title("DS2 precision-recall curves"); plt.legend(); plt.grid(alpha=.3); plt.tight_layout(); plt.savefig(os.path.join(PLOTS, "precision_recall_curves.png")); plt.close()
     for i, name in enumerate(NAMES):
         fpr, tpr, _ = roc_curve(yhot[:, i], probs[:, i]); plt.plot(fpr, tpr, label=f"{name} AUC={roc_auc_score(yhot[:, i], probs[:, i]):.3f}")
-    plt.plot([0, 1], [0, 1], "k--"); plt.xlabel("False-positive rate"); plt.ylabel("True-positive rate"); plt.legend(); plt.grid(alpha=.3); plt.tight_layout(); plt.savefig(os.path.join(PLOTS, "roc_auc_curves.png"), dpi=160); plt.close()
+    plt.plot([0, 1], [0, 1], "k--"); plt.xlabel("False-positive rate"); plt.ylabel("True-positive rate"); plt.legend(); plt.grid(alpha=.3); plt.tight_layout(); plt.savefig(os.path.join(PLOTS, "roc_auc_curves.png")); plt.close()
+    with open(os.path.join(TABLES, "aami_split_counts.json"), encoding="utf-8") as f:
+        split_payload = json.load(f)
+    split_rows = {row["split"]: row for row in split_payload["splits"]}
+    split_names = ["train", "val", "test"]
+    counts = np.asarray([[split_rows[split][name] for name in NAMES] for split in split_names])
+    fig, ax = plt.subplots(figsize=(8, 5))
+    x = np.arange(len(NAMES)); width = 0.24
+    for index, split in enumerate(split_names):
+        ax.bar(x + (index - 1) * width, counts[index], width, label=split)
+    ax.set_xticks(x, NAMES); ax.set_ylabel("Beat count"); ax.set_title("AAMI split class counts"); ax.legend(); ax.grid(axis="y", alpha=.25); fig.tight_layout(); fig.savefig(os.path.join(PLOTS, "aami_split_class_counts.png")); plt.close(fig)
     plot_training_curves()
     print(json.dumps({"DS2": pooled, "clinical": clinical, "per_record_mean_f1": record_summary["mean"], "per_record_std_f1": record_summary["std"], "activity": activity_out}, indent=2))
 

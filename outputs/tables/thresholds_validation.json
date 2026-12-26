@@ -1,14 +1,28 @@
 {
-  "stage1_threshold": 0.65,
-  "stage2_conf_threshold": 0.0,
+  "stage1_threshold": 0.75,
+  "stage2_conf_threshold": 1.0,
   "stage2_class_margins": {
-    "S": 0.1,
-    "V": 0.5,
-    "F": 0.31
+    "S": 0.3,
+    "V": 0.3,
+    "F": -0.35
   },
-  "ds1_oof_macro_f1": 0.3058926809796901,
-  "selection": "5-fold GroupKFold OOF DS1 calibration; N recall >= 0.90, S recall >= 0.30; F unconstrained",
-  "recall_constraints_met": true,
+  "ds1_oof_macro_f1": 0.3583204356200466,
+  "selection": "5-fold GroupKFold OOF DS1 calibration; selected Tier 3; objective weights V/S/F=0.45/0.45/0.1; fallback minimizes clinical recall-floor deficit after N floor",
+  "recall_constraints_met": false,
+  "fallback_used": true,
+  "selected_tier": 3,
+  "selected_recalls": {
+    "N": 0.9679475982532751,
+    "S": 0.0031779661016949155,
+    "V": 0.45336856010568033,
+    "F": 0.0
+  },
+  "selected_f1": {
+    "N": 0.9503413828954843,
+    "S": 0.006141248720573183,
+    "V": 0.4767991108641289,
+    "F": 0.0
+  },
   "used_ds2_for_selection": false,
   "folds": [
     {

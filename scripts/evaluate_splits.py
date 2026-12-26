@@ -22,7 +22,7 @@ def predict(X,s1,s2,t1,t2,margins=None):
                 b=s2(xb[route]);b=b[0] if isinstance(b,tuple) else b;p2=F.softmax(b,1)
                 if margins:
                     tau=torch.tensor([margins[k] for k in ("S","V","F")],dtype=p2.dtype)
-                    conf,cls=(p2/tau).max(1);ok=conf>=1.0
+                    conf,cls=(p2+tau).max(1);ok=conf>=t2
                 else:
                     conf,cls=p2.max(1);ok=conf>=t2
                 idx=torch.where(route)[0][ok];pred[start+idx.numpy()]=cls[ok].numpy()+1

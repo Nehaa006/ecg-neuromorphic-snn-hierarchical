@@ -51,13 +51,13 @@ def train(stage):
     if stage == 2:
         arch = {"proj_features": config.STAGE2_HIDDEN[0], "recurrent_features": config.STAGE2_HIDDEN[1],
                 "hidden_features": config.STAGE2_HIDDEN[2], "dropout_p": config.MODEL_DROPOUT}
-        lr, decay = min(config.LEARNING_RATE, 3e-4), 2e-2
+        lr, decay = min(config.LEARNING_RATE, 3e-4), config.WEIGHT_DECAY
     else:
         arch = {"proj_features": config.STAGE1_HIDDEN[0],
                 "recurrent_features": config.STAGE1_HIDDEN[1],
                 "hidden_features": config.STAGE1_HIDDEN[2],
                 "dropout_p": config.MODEL_DROPOUT}
-        lr, decay = config.LEARNING_RATE, max(config.WEIGHT_DECAY, 1e-3)
+        lr, decay = config.LEARNING_RATE, config.WEIGHT_DECAY
     model = RecurrentLIFSNN(in_features=config.INPUT_DIM, out_features=out_dim,
                             time_steps=config.TIME_STEPS, **arch).to(DEVICE)
     priors = counts / counts.sum() if stage == 2 else None
@@ -68,7 +68,11 @@ def train(stage):
         logit_adjustment_tau=config.LOGIT_ADJUSTMENT_TAU if stage == 2 else 0.0,
     )
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=decay)
-    history = {"train_loss":[],"val_loss":[],"train_acc":[],"val_acc":[]}
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+        optimizer, mode="min", factor=config.LR_SCHEDULER_FACTOR,
+        patience=config.LR_SCHEDULER_PATIENCE)
+    history = {"train_loss":[],"val_loss":[],"train_acc":[],"val_acc":[],
+               "val_macro_f1":[],"learning_rate":[],"best_epoch":None}
     best_macro_f1 = -1.0
     best_val_loss = float("inf")
     stale_epochs = 0
@@ -101,15 +105,17 @@ def train(stage):
                 vloss += criterion(logits,yb).item()*len(yb); vc += (logits.argmax(1)==yb).sum().item(); vt += len(yb)
                 val_targets.extend(yb.cpu().tolist()); val_preds.extend(logits.argmax(1).cpu().tolist())
         val_loss=vloss/max(vt,1); macro_f1=f1_score(val_targets,val_preds,labels=list(range(out_dim)),average="macro",zero_division=0)
-        history["val_loss"].append(val_loss); history["val_acc"].append(vc/max(vt,1)); history.setdefault("val_macro_f1",[]).append(macro_f1)
+        history["val_loss"].append(val_loss); history["val_acc"].append(vc/max(vt,1)); history["val_macro_f1"].append(macro_f1)
+        scheduler.step(val_loss)
+        history["learning_rate"].append(float(optimizer.param_groups[0]["lr"]))
         print(f"Stage {stage} epoch {epoch+1}/{epochs}: loss={history['train_loss'][-1]:.4f}, val_loss={val_loss:.4f}, val_acc={history['val_acc'][-1]:.4f}, val_macro_f1={macro_f1:.4f}")
         if macro_f1 > best_macro_f1 + 1e-4 or (abs(macro_f1-best_macro_f1) <= 1e-4 and val_loss < best_val_loss):
             best_macro_f1=macro_f1; best_val_loss=val_loss; stale_epochs=0
-            torch.save({"model_state_dict":model.state_dict(),"stage":stage,"input_dim":config.INPUT_DIM,"out_features":out_dim,"epoch":epoch+1,"val_loss":val_loss,"val_macro_f1":macro_f1,"architecture":arch,"seed":config.SEED,"class_priors":priors.tolist() if priors is not None else None}, os.path.join(config.CHECKPOINT_DIR,name))
+            history["best_epoch"] = epoch + 1
+            torch.save({"model_state_dict":model.state_dict(),"stage":stage,"input_dim":config.INPUT_DIM,"out_features":out_dim,"epoch":epoch+1,"best_epoch":epoch+1,"val_loss":val_loss,"val_macro_f1":macro_f1,"architecture":arch,"seed":config.SEED,"class_priors":priors.tolist() if priors is not None else None}, os.path.join(config.CHECKPOINT_DIR,name))
         else:
             stale_epochs += 1
-            patience = 3 if stage == 2 else config.EARLY_STOPPING_PATIENCE
-            if stale_epochs >= patience:
+            if stale_epochs >= config.EARLY_STOPPING_PATIENCE:
                 print(f"Early stopping after {epoch+1} epochs; best validation macro-F1={best_macro_f1:.4f}")
                 break
     os.makedirs(config.OUTPUT_DIR,exist_ok=True)

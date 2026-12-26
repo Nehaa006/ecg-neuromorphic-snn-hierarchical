@@ -11,9 +11,9 @@
     ],
     "shared_subject_caveat": "MIT-BIH records 201 and 202 originate from the same subject; results must not be called fully patient-independent.",
     "validation_records": [
-      124,
+      106,
+      118,
       201,
-      208,
       223
     ]
   },
@@ -22,19 +22,19 @@
       "split": "train",
       "records": [
         101,
-        106,
         108,
         109,
         112,
         114,
         115,
         116,
-        118,
         119,
         122,
+        124,
         203,
         205,
         207,
+        208,
         209,
         215,
         220,
@@ -42,27 +42,27 @@
       ],
       "record_count": 18,
       "patient_count": 18,
-      "beats": 41816,
-      "N": 39009,
-      "S": 710,
-      "V": 2076,
-      "F": 21
+      "beats": 42081,
+      "N": 38458,
+      "S": 647,
+      "V": 2578,
+      "F": 398
     },
     {
       "split": "val",
       "records": [
-        124,
+        106,
+        118,
         201,
-        208,
         223
       ],
       "record_count": 4,
       "patient_count": 4,
-      "beats": 9127,
-      "N": 6791,
-      "S": 234,
-      "V": 1709,
-      "F": 393
+      "beats": 8862,
+      "N": 7342,
+      "S": 297,
+      "V": 1207,
+      "F": 16
     },
     {
       "split": "test",

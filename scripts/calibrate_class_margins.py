@@ -58,9 +58,17 @@ def fit_model(X, y, stage, epochs, seed):
     model = RecurrentLIFSNN(in_features=config.INPUT_DIM, out_features=out_dim,
                             time_steps=config.TIME_STEPS, **_arch(stage)).to(DEVICE)
     opt = torch.optim.AdamW(model.parameters(), lr=min(config.LEARNING_RATE, 3e-4) if stage == 2 else config.LEARNING_RATE,
-                            weight_decay=2e-2 if stage == 2 else max(config.WEIGHT_DECAY, 1e-3))
+                            weight_decay=config.WEIGHT_DECAY)
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+        opt, mode="min", factor=config.LR_SCHEDULER_FACTOR,
+        patience=config.LR_SCHEDULER_PATIENCE)
     model.train()
+    best_state = None
+    best_loss = float("inf")
+    stale_epochs = 0
     for _ in range(epochs):
+        epoch_loss = 0.0
+        epoch_count = 0
         for xb, yb in loader:
             xb, yb = xb.to(DEVICE), yb.to(DEVICE)
             if stage == 2:
@@ -74,6 +82,20 @@ def fit_model(X, y, stage, epochs, seed):
                 logits, _ = model(xb); loss = criterion(logits, yb)
             opt.zero_grad(set_to_none=True); loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0); opt.step()
+            epoch_loss += loss.item() * len(yb)
+            epoch_count += len(yb)
+        epoch_loss /= max(epoch_count, 1)
+        scheduler.step(epoch_loss)
+        if epoch_loss < best_loss - 1e-4:
+            best_loss = epoch_loss
+            best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
+            stale_epochs = 0
+        else:
+            stale_epochs += 1
+            if stale_epochs >= config.EARLY_STOPPING_PATIENCE:
+                break
+    if best_state is not None:
+        model.load_state_dict(best_state)
     model.eval()
     return model, priors
 
@@ -125,57 +147,84 @@ def main():
         fold_rows.append({"fold": fold, "train_records": sorted(set(groups[train_idx].tolist())),
                           "validation_records": sorted(set(groups[val_idx].tolist()))})
 
-    best = None
-    best_fallback = None
-    gates = np.round(np.arange(0.20, 0.81, 0.10), 2)
-    sv_margins = np.round(np.arange(0.10, 0.71, 0.10), 2)
-    f_margins = np.unique(np.r_[np.geomspace(1e-4, 0.02, 6), np.arange(0.04, 0.41, 0.06)]).round(5)
+    tier1_best = None
+    tier2_best = None
+    gates = np.asarray(config.CALIBRATION_GATE_GRID, dtype=float)
+    sv_margins = np.asarray(config.CALIBRATION_SV_MARGIN_GRID, dtype=float)
+    f_margins = np.asarray(config.CALIBRATION_F_MARGIN_GRID, dtype=float)
     np.savez_compressed(os.path.join(ROOT, "outputs", "tables", "ds1_oof_predictions.npz"),
                         p1=p1_oof, p2=p2_oof, y=y.numpy(), record_ids=groups)
+    y_np = y.numpy()
     for gate in gates:
         routed = p1_oof[:, 1] >= gate
         for s in sv_margins:
             for v in sv_margins:
                 for f in f_margins:
-                    ratio = p2_oof / np.asarray([s, v, f])[None, :]
-                    cls = ratio.argmax(1) + 1
-                    pred = np.where(routed & (ratio.max(1) >= 1.0), cls, 0)
-                    report = classification_report(y.numpy(), pred, labels=[0, 1, 2, 3], output_dict=True, zero_division=0)
-                    recalls = [report[str(i)]["recall"] for i in range(4)]
-                    score = f1_score(y.numpy(), pred, labels=[0, 1, 2, 3], average="macro", zero_division=0)
-                    candidate = (score, gate, s, v, f, pred, report)
-                    margin = min(recalls[0] - 0.90, recalls[1] - 0.30)
-                    if best_fallback is None or (margin, score) > best_fallback[0]:
-                        best_fallback = ((margin, score), candidate)
-                    if margin >= 0 and (best is None or score > best[0]): best = candidate
-    constraints_met = best is not None
-    if best is None:
-        best = best_fallback[1]
-    score, gate, s, v, f, pred, report = best
-    thresholds = {"stage1_threshold": float(gate), "stage2_conf_threshold": 0.0,
+                    margin_values = np.asarray([s, v, f], dtype=np.float32)
+                    adjusted_scores = p2_oof + margin_values[None, :]
+                    cls = adjusted_scores.argmax(1) + 1
+                    pred = np.where(routed & (adjusted_scores.max(1) >= config.CALIBRATION_STAGE2_CONF_THRESHOLD), cls, 0)
+                    cm = np.zeros((4, 4), dtype=np.int64)
+                    np.add.at(cm, (y_np, pred), 1)
+                    tp = np.diag(cm).astype(np.float64)
+                    support = cm.sum(axis=1).astype(np.float64)
+                    predicted = cm.sum(axis=0).astype(np.float64)
+                    recalls = np.divide(tp, support, out=np.zeros(4), where=support > 0)
+                    precisions = np.divide(tp, predicted, out=np.zeros(4), where=predicted > 0)
+                    f1s = np.divide(2 * precisions * recalls, precisions + recalls,
+                                    out=np.zeros(4), where=(precisions + recalls) > 0)
+                    score = float(f1s.mean())
+                    candidate = (score, gate, s, v, f, pred, recalls, f1s)
+                    tier1_key = (config.CALIBRATION_OBJECTIVE_V_F1_WEIGHT * candidate[7][2] +
+                                 config.CALIBRATION_OBJECTIVE_S_F1_WEIGHT * candidate[7][1] +
+                                 config.CALIBRATION_OBJECTIVE_F_F1_WEIGHT * candidate[7][3],
+                                 candidate[0])
+                    tier2_key = (candidate[7][2] + candidate[7][1], candidate[0])
+                    if (recalls[0] >= config.CALIBRATION_TIER1_MIN_N_RECALL and
+                            recalls[2] >= config.CALIBRATION_TIER1_MIN_V_RECALL and
+                            recalls[1] >= config.CALIBRATION_TIER1_MIN_S_RECALL and
+                            (tier1_best is None or tier1_key > tier1_best[0])):
+                        tier1_best = (tier1_key, candidate)
+                    if (recalls[0] >= config.CALIBRATION_TIER2_MIN_N_RECALL and
+                            recalls[1] >= config.CALIBRATION_TIER2_MIN_S_RECALL and
+                            (tier2_best is None or tier2_key > tier2_best[0])):
+                        tier2_best = (tier2_key, candidate)
+    if tier1_best is not None:
+        tier, fallback_used, best = 1, False, tier1_best[1]
+    elif tier2_best is not None:
+        tier, fallback_used, best = 2, True, tier2_best[1]
+    else:
+        raise RuntimeError("No DS1 OOF candidate satisfies the hard N/S recall floors; thresholds cannot be written safely.")
+    score, gate, s, v, f, pred, recalls, f1s = best
+    report = classification_report(y_np, pred, labels=[0, 1, 2, 3], output_dict=True, zero_division=0)
+    selection = (f"5-fold GroupKFold OOF DS1 calibration; selected Tier {tier}; "
+                 "objective weights "
+                 f"V/S/F={config.CALIBRATION_OBJECTIVE_V_F1_WEIGHT}/"
+                 f"{config.CALIBRATION_OBJECTIVE_S_F1_WEIGHT}/"
+                 f"{config.CALIBRATION_OBJECTIVE_F_F1_WEIGHT}")
+    if fallback_used:
+        selection += "; fallback minimizes clinical recall-floor deficit after N floor"
+    thresholds = {"stage1_threshold": float(gate), "stage2_conf_threshold": config.CALIBRATION_STAGE2_CONF_THRESHOLD,
                   "stage2_class_margins": {"S": float(s), "V": float(v), "F": float(f)},
-                  "ds1_oof_macro_f1": float(score), "selection": "5-fold GroupKFold OOF DS1 calibration; N recall >= 0.90, S recall >= 0.30; F unconstrained",
-                  "recall_constraints_met": constraints_met,
+                  "ds1_oof_macro_f1": float(score),
+                  "selection": selection,
+                   "recall_constraints_met": tier == 1,
+                  "fallback_used": fallback_used,
+                   "selected_tier": tier,
+                  "selected_recalls": {"N": float(recalls[0]), "S": float(recalls[1]),
+                                       "V": float(recalls[2]), "F": float(recalls[3])},
+                  "selected_f1": {"N": float(f1s[0]), "S": float(f1s[1]),
+                                   "V": float(f1s[2]), "F": float(f1s[3])},
                   "used_ds2_for_selection": False, "folds": fold_rows,
                   "calibration_records": list(config.DS1_RECORDS)}
     os.makedirs(os.path.join(ROOT, "outputs", "tables"), exist_ok=True)
     with open(os.path.join(ROOT, "outputs", "tables", "thresholds_validation.json"), "w", encoding="utf-8") as f: json.dump(thresholds, f, indent=2)
     with open(os.path.join(ROOT, "outputs", "tables", "stage2_class_margin_validation.json"), "w", encoding="utf-8") as f:
-        json.dump({"macro_f1": float(score), "accuracy": float(accuracy_score(y.numpy(), pred)), "classes": {n: {"precision": report[str(i)]["precision"], "recall": report[str(i)]["recall"], "f1": report[str(i)]["f1-score"], "support": report[str(i)]["support"]} for i, n in enumerate(("N", "S", "V", "F"))}, "used_ds2_for_selection": False, "folds": fold_rows}, f, indent=2)
+        json.dump({"macro_f1": float(score), "accuracy": float(accuracy_score(y.numpy(), pred)),
+                   "classes": {n: {"precision": report[str(i)]["precision"], "recall": report[str(i)]["recall"], "f1": report[str(i)]["f1-score"], "support": report[str(i)]["support"]} for i, n in enumerate(("N", "S", "V", "F"))},
+                   "fallback_used": fallback_used, "selected_recalls": thresholds["selected_recalls"],
+                   "used_ds2_for_selection": False, "folds": fold_rows}, f, indent=2)
 
-    # Final models are refit on every DS1 record. DS2 remains untouched.
-    final_paths = [os.path.join(config.CHECKPOINT_DIR, "stage1_binary_snn.pth"),
-                   os.path.join(config.CHECKPOINT_DIR, "stage2_arrhythmia_snn.pth")]
-    if os.environ.get("FORCE_FINAL_REFIT") or not all(os.path.exists(p) for p in final_paths):
-        Xtr = torch.load(os.path.join(config.DATA_DIR, "X_train.pt"), weights_only=True)
-        ytr = torch.load(os.path.join(config.DATA_DIR, "y_train.pt"), weights_only=True)
-        Xva = torch.load(os.path.join(config.DATA_DIR, "X_val.pt"), weights_only=True)
-        yva = torch.load(os.path.join(config.DATA_DIR, "y_val.pt"), weights_only=True)
-        Xfull, yfull = torch.cat((Xtr, Xva)), torch.cat((ytr, yva))
-        final1, _ = fit_model(Xfull, yfull, 1, config.FINAL_FULL_EPOCHS_STAGE1, config.SEED)
-        final2, priors = fit_model(Xfull, yfull, 2, config.FINAL_FULL_EPOCHS_STAGE2, config.SEED + 1)
-        _save_final_model(final1, 1, None, config.FINAL_FULL_EPOCHS_STAGE1)
-        _save_final_model(final2, 2, priors, config.FINAL_FULL_EPOCHS_STAGE2)
     print(json.dumps(thresholds, indent=2))
 
 

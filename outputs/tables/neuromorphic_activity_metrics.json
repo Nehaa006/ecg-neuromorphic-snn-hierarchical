@@ -1,14 +1,14 @@
 {
   "stage1": {
-    "recurrent_firing_rate_percent": 12.554925436288425,
-    "hidden_firing_rate_percent": 0.6255019732915824
+    "recurrent_firing_rate_percent": 11.768341101898052,
+    "hidden_firing_rate_percent": 0.8611152823486355
   },
   "stage2": {
-    "recurrent_firing_rate_percent": 27.539125237971135,
-    "hidden_firing_rate_percent": 7.954598657072406
+    "recurrent_firing_rate_percent": 32.30908348701382,
+    "hidden_firing_rate_percent": 10.161288973043552
   },
-  "stage1_early_exit_rate_percent": 90.76383711793032,
-  "average_sops_per_beat": 74952.90058067531,
-  "equivalent_ann_macs_per_beat": 91805,
-  "sop_reduction_percent": 18.356615631488783
+  "stage1_early_exit_rate_percent": 93.54032761781951,
+  "average_sops_per_beat": 71684.74954543979,
+  "equivalent_ann_macs_per_beat": 88160,
+  "sop_reduction_percent": 18.68813539083929
 }
